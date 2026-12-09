@@ -32,6 +32,13 @@ const (
 	checksumsAsset = "checksums.txt"
 )
 
+// Indirections that tests replace to reach failures the system does not produce on demand.
+var (
+	osExecutable = os.Executable
+	evalSymlinks = filepath.EvalSymlinks
+	chmod        = os.Chmod
+)
+
 // NeedsUpdate returns true if currentVersion does not satisfy the constraint.
 // Returns false for dev builds or empty constraints.
 func NeedsUpdate(currentVersion, constraint string) (bool, error) {
@@ -349,11 +356,11 @@ func FindAssetURL(rel *GHRelease) (string, string, error) {
 }
 
 func executable() (string, error) {
-	execPath, err := os.Executable()
+	execPath, err := osExecutable()
 	if err != nil {
 		return "", fmt.Errorf("cannot determine executable path: %w", err)
 	}
-	execPath, err = filepath.EvalSymlinks(execPath)
+	execPath, err = evalSymlinks(execPath)
 	if err != nil {
 		return "", fmt.Errorf("cannot resolve symlinks: %w", err)
 	}
@@ -401,16 +408,16 @@ func downloadAndReplace(ctx context.Context, client *http.Client, url, want, exe
 	if got := hex.EncodeToString(sum.Sum(nil)); want != "" && got != want {
 		return fmt.Errorf("checksum mismatch for %s: got %s, want %s; the installed client was not changed", url, got, want)
 	}
-	if err := os.Chmod(tmpPath, 0o755); err != nil {
+	if err := chmod(tmpPath, 0o755); err != nil {
 		return fmt.Errorf("chmod failed: %w", err)
 	}
-	return replaceExecutable(tmpPath, execPath)
+	return replaceExecutable(tmpPath, execPath, runtime.GOOS)
 }
 
-// replaceExecutable moves next over execPath. Windows cannot overwrite a running executable but can rename it:
-// the old one is moved aside to <execPath>.old, removed by the next update.
-func replaceExecutable(next, execPath string) error {
-	if runtime.GOOS == "windows" {
+// replaceExecutable moves next over execPath. Windows (goos) cannot overwrite a running executable but can rename
+// it: the old one is moved aside to <execPath>.old, removed by the next update.
+func replaceExecutable(next, execPath, goos string) error {
+	if goos == "windows" {
 		old := execPath + ".old"
 		_ = os.Remove(old)
 		if err := os.Rename(execPath, old); err != nil {

@@ -10,7 +10,7 @@ import (
 
 // SelfReExec runs the updated binary with the same args and exits with its status: Windows has no exec(2).
 func SelfReExec() error {
-	execPath, err := os.Executable()
+	execPath, err := osExecutable()
 	if err != nil {
 		return err
 	}
