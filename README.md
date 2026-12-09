@@ -524,6 +524,36 @@ By default the CLI reports incompatible server version requirements and suggests
 interactive terminal, or `update: silent` to explicitly enable automatic updates.
 Local help and version commands never trigger updates.
 
+Every update is verified before the binary is replaced: the downloaded asset must match its SHA-256 in the
+release's `checksums.txt`, or the update is refused and the installed client is left unchanged. On Windows the
+running executable is renamed to `<name>.exe.old` (removed by the next update) and the command is re-run in a child
+process.
+
+### Release channels for embedding applications
+
+An application that builds its own CLI on these packages can update from its own release channel with
+`updater.Channel`:
+
+```go
+channel := updater.Channel{
+	Prefix:    "mytool", // binaries are named mytool-<os>-<arch>[.exe]
+	LatestURL: "https://downloads.example.com/mytool/latest",   // answers the latest version as plain text
+	AssetURL:  "https://downloads.example.com/mytool/{version}/{asset}",
+	// ChecksumURL defaults to AssetURL + ".sha256": a bare hex digest or sha256sum lines
+}
+release, newer, err := updater.CheckLatest(ctx, channel, version, "", cachePath, time.Now())
+if err == nil && newer {
+	err = channel.Install(ctx, release) // verified against the checksum, then replaces the executable
+}
+```
+
+`updater.CheckLatest` reads the channel at most once a day: the answer, or the failure, is cached in `cachePath`, so
+an offline machine does not wait on every run. A version outside the server's required range (the constraint
+argument) skips the cache, and development builds (a version that is not semver) never check.
+`channel.Release(version)` resolves a given version of such a channel. With `LatestURL` empty, a `Channel` is a
+GitHub channel: webda.cli's releases, or `ReleasesURL` (an API-compatible base, such as the server's
+`cli.download_url`).
+
 ## Logo
 
 If the server provides a `logo` URL in the operations response, the CLI displays it inline in terminals that support it (iTerm2, Kitty, WezTerm). The logo appears in help output and interactive TUI forms.
